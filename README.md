@@ -7,7 +7,12 @@ The best early-stage Indian AI and deep tech teams usually show up in code befor
 ## Latest digest
 
 <!-- LATEST:START -->
-_The first run will appear here._
+**Week of 2026-12-22** · [full digest](digests/2026-12-22.md)
+
+1. [hungrocha2008/xflr5](https://github.com/hungrocha2008/xflr5): Drones & space, score 86.3
+2. [Abhishek-Duke91/ctrader-indicators](https://github.com/Abhishek-Duke91/ctrader-indicators): Indic AI & speech, score 72.0
+3. [Wizhill05/agy-at-home](https://github.com/Wizhill05/agy-at-home): AI agents & infra, score 62.9
+4. [lowdevco/System-Operator](https://github.com/lowdevco/System-Operator): Developer tools, score 48.2
 <!-- LATEST:END -->
 
 All past weeks: [`digests/`](digests/)
