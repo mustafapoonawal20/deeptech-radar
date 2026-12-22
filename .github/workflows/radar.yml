@@ -1,0 +1,34 @@
+name: Weekly radar
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"   # Mondays, 08:47 IST
+  workflow_dispatch:        # run it by hand from the Actions tab
+
+permissions:
+  contents: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run the radar
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}  # optional: adds a one-line take per team
+        run: python radar.py
+
+      - name: Commit this week's digest
+        run: |
+          git config user.name "deeptech-radar[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add digests data README.md
+          git diff --cached --quiet || git commit -m "Radar: week of $(date -u +%F)"
+          git push
