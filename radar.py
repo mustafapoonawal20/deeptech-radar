@@ -30,14 +30,16 @@ ROOT = Path(__file__).resolve().parent
 SEEN_FILE = ROOT / "data" / "seen.json"
 DIGEST_DIR = ROOT / "digests"
 
-LOOKBACK_DAYS = int(os.getenv("RADAR_LOOKBACK_DAYS", "21"))
-MIN_STARS = int(os.getenv("RADAR_MIN_STARS", "15"))
+LOOKBACK_DAYS = int(os.getenv("RADAR_LOOKBACK_DAYS", "30"))
+MIN_STARS = int(os.getenv("RADAR_MIN_STARS", "10"))
+MIN_OWNER_AGE_DAYS = 90   # brand-new accounts re-uploading other projects are a common spam pattern
+MIN_FOLLOWERS = 3
 TOP_N = int(os.getenv("RADAR_TOP_N", "15"))
 
 # Themes, weighted by how closely they match an early-stage AI / deep tech thesis.
 THEMES: dict[str, dict] = {
-    "AI agents & infra": {"weight": 1.0, "q": ["llm agent", "ai agent", "rag", "llm inference", "mcp server"]},
-    "Indic AI & speech": {"weight": 1.2, "q": ["indic", "hindi llm", "speech recognition indian", "multilingual india"]},
+    "AI agents & infra": {"weight": 1.0, "q": ["llm agent", "ai agent", "rag", "llm inference", "mcp server", "voice agent"]},
+    "Indic AI & speech": {"weight": 1.2, "q": ["indic", "hindi", "sanskrit", "tamil", "bengali", "telugu", "kannada"]},
     "Robotics": {"weight": 1.2, "q": ["robotics", "robot arm", "ros2", "manipulation"]},
     "Drones & space": {"weight": 1.2, "q": ["drone", "uav", "satellite", "spacecraft"]},
     "Semiconductors & hardware": {"weight": 1.1, "q": ["fpga", "risc-v", "chip design", "verilog"]},
@@ -52,6 +54,19 @@ INDIA = re.compile(
     r"chandigarh|indore|bhubaneswar|coimbatore|mysore|mysuru|goa|iit|iisc|bits pilani)\b",
     re.I,
 )
+
+def mentions(term: str, text: str) -> bool:
+    """Whole-word match, so 'indic' doesn't match 'indicators'."""
+    return re.search(r"\b" + r"\W+".join(map(re.escape, term.split())) + r"\b", text, re.I) is not None
+
+
+def credible_owner(owner: dict, today: dt.date) -> bool:
+    created = (owner.get("created_at") or "")[:10]
+    if not created:
+        return False
+    age = (today - dt.date.fromisoformat(created)).days
+    return owner.get("type") == "Organization" or (age >= MIN_OWNER_AGE_DAYS and owner.get("followers", 0) >= MIN_FOLLOWERS)
+
 
 UA = "deeptech-radar (+https://github.com/mustafapoonawal20/deeptech-radar)"
 
@@ -101,12 +116,15 @@ def github_candidates(since: dt.date) -> list[dict]:
                 name = repo["full_name"]
                 if name in found:
                     continue
+                text = " ".join([repo["name"], repo.get("description") or "", " ".join(repo.get("topics") or [])])
+                if not mentions(term, text):
+                    continue
                 login = repo["owner"]["login"]
                 if login not in owner_cache:
                     owner_cache[login] = gh(f"/users/{login}") or {}
                 owner = owner_cache[login]
                 where = " ".join(filter(None, [owner.get("location"), owner.get("company"), owner.get("bio")]))
-                if not INDIA.search(where):
+                if not INDIA.search(where) or not credible_owner(owner, dt.date.today()):
                     continue
                 found[name] = {
                     "source": "github",
@@ -131,13 +149,16 @@ def github_candidates(since: dt.date) -> list[dict]:
 def show_hn(since: dt.date) -> list[dict]:
     """Global launches on Show HN in our themes: context on what the world is shipping."""
     ts = int(dt.datetime.combine(since, dt.time()).replace(tzinfo=dt.timezone.utc).timestamp())
-    terms = "robot OR drone OR agent OR LLM OR chip OR satellite OR protein OR battery"
-    res = get_json("https://hn.algolia.com/api/v1/search?" + urllib.parse.urlencode({
-        "query": terms, "tags": "show_hn", "numericFilters": f"created_at_i>{ts},points>=40",
-        "hitsPerPage": 50,
-    }))
+    hits: dict[str, dict] = {}
+    for term in ["robot", "drone", "agent", "LLM", "chip", "satellite", "protein", "battery"]:
+        res = get_json("https://hn.algolia.com/api/v1/search?" + urllib.parse.urlencode({
+            "query": term, "tags": "show_hn", "numericFilters": f"created_at_i>{ts},points>=40",
+            "hitsPerPage": 20,
+        }))
+        for h in (res or {}).get("hits", []):
+            hits[h["objectID"]] = h
     out = []
-    for h in (res or {}).get("hits", []):
+    for h in hits.values():
         title = h.get("title") or ""
         out.append({
             "source": "hn",
